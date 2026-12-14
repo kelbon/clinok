@@ -18,6 +18,7 @@ concept CLI_like = requires {
 
   T::aliases;
   T::allow_additional_args;
+  T::allow_dash_arg;
   T::help_messages;
 };
 
@@ -392,7 +393,7 @@ constexpr Out print_err_to(const error_code& err, Out out) {
     out(" \"");
   out(err.ctx.typed);
   out("\"");
-  if (err.ctx.typed.starts_with("-") && !err.ctx.typed.starts_with("--")) {
+  if (err.ctx.typed.size() > 1 && err.ctx.typed.starts_with("-") && !err.ctx.typed.starts_with("--")) {
     out(" resolved as \"--");
     out(err.ctx.resolved_name);
     out("\"");
@@ -494,6 +495,11 @@ constexpr typename CLI::options parse(args_t args, typename CLI::presented_optio
   while (it != args.end()) {
     typed = s = *it;
     ++it;
+    if (s == "-" && CLI::allow_dash_arg) {
+      if (!parse_free_arg())
+        return opts;
+      continue;
+    }
     if (s == "-" || s == "--") {
       set_error(typed, errc::option_missing, "");
       return opts;

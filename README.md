@@ -70,6 +70,11 @@ POSITIONAL(std::string_view, src, "source")
 POSITIONAL(std::string_view, dst, "destination", default("out"))
 POSITIONAL(multiarg<std::string_view>, extra, "extra files")
 
+# if present, `-` (stdin convention) is a free argument instead of "option name is missing" error
+# works for positionals and for additional_args
+# may be presented in declarations file only once
+ALLOW_DASH_ARG
+
 # may be presented in declarations file only once
 # if present, allows to pass additional arguments in Ninja style
 # here 'abc' 'def' and 'lll' are additional arguments, not options.

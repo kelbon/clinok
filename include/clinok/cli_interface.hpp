@@ -200,6 +200,11 @@ struct cli_t {
 #include <clinok/generate.hpp>
       ;
 
+  static constexpr bool allow_dash_arg = 0
+#define ALLOW_DASH_ARG +1
+#include <clinok/generate.hpp>
+      ;
+
   static constexpr auto help_messages = noexport::reorder_help_messages(noexport::drop_dummy(std::to_array({
                                                                             std::string_view{""},
 #define OPTION(...) std::string_view{""},

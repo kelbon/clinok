@@ -44,6 +44,10 @@
   #define ALLOW_ADDITIONAL_ARGS
 #endif
 
+#ifndef ALLOW_DASH_ARG
+  #define ALLOW_DASH_ARG
+#endif
+
 #ifndef RENAME
   #define RENAME(OLDNAME, NEWNAME)
 #endif
@@ -63,6 +67,7 @@ TAG(help, "list of all options")
 #undef ALIAS
 #undef POSITIONAL
 #undef ALLOW_ADDITIONAL_ARGS
+#undef ALLOW_DASH_ARG
 #undef DECLARE_STRING_ENUM
 #undef RENAME
 #undef ADD_HELP
