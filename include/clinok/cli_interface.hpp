@@ -200,6 +200,11 @@ struct cli_t {
 #include <clinok/generate.hpp>
       ;
 
+  static constexpr bool allow_options_terminator = 0
+#define ALLOW_OPTIONS_TERMINATOR +1
+#include <clinok/generate.hpp>
+      ;
+
   static constexpr bool allow_dash_arg = 0
 #define ALLOW_DASH_ARG +1
 #include <clinok/generate.hpp>

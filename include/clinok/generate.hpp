@@ -44,6 +44,10 @@
   #define ALLOW_ADDITIONAL_ARGS
 #endif
 
+#ifndef ALLOW_OPTIONS_TERMINATOR
+  #define ALLOW_OPTIONS_TERMINATOR
+#endif
+
 #ifndef ALLOW_DASH_ARG
   #define ALLOW_DASH_ARG
 #endif
@@ -68,6 +72,7 @@ TAG(help, "list of all options")
 #undef POSITIONAL
 #undef ALLOW_ADDITIONAL_ARGS
 #undef ALLOW_DASH_ARG
+#undef ALLOW_OPTIONS_TERMINATOR
 #undef DECLARE_STRING_ENUM
 #undef RENAME
 #undef ADD_HELP

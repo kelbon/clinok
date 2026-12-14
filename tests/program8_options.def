@@ -5,3 +5,4 @@ POSITIONAL(std::string_view, dst, "Destination", default("out"))
 POSITIONAL(multiarg<std::string_view>, extra, "Extra files")
 ALIAS(c, count)
 ALLOW_DASH_ARG
+ALLOW_OPTIONS_TERMINATOR

@@ -18,6 +18,7 @@ concept CLI_like = requires {
 
   T::aliases;
   T::allow_additional_args;
+  T::allow_options_terminator;
   T::allow_dash_arg;
   T::help_messages;
 };
@@ -464,6 +465,8 @@ constexpr typename CLI::options parse(args_t args, typename CLI::presented_optio
   auto it = args.begin();
   // next positional for free argument
   std::size_t positional_idx = 0;
+  // after `--` all arguments are free
+  bool options_ended = false;
 
   // `it` already points after `typed`, returns false on error
   auto parse_free_arg = [&]() -> bool {
@@ -495,9 +498,13 @@ constexpr typename CLI::options parse(args_t args, typename CLI::presented_optio
   while (it != args.end()) {
     typed = s = *it;
     ++it;
-    if (s == "-" && CLI::allow_dash_arg) {
+    if (options_ended || (s == "-" && CLI::allow_dash_arg)) {
       if (!parse_free_arg())
         return opts;
+      continue;
+    }
+    if (s == "--" && CLI::allow_options_terminator) {
+      options_ended = true;
       continue;
     }
     if (s == "-" || s == "--") {

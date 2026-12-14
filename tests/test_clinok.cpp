@@ -281,6 +281,12 @@ void test_positionals() {
     error_if(o.src != "a" || o.dst != "b" || !o.verbose || o.count != 7);
     error_if(o.extra.args != std::vector<string_view>{"x", "y", "z"});
   }
+  {  // after `--` everything is positional
+    cli8::options o = parse8({"prog", "--", "--verbose", "-", "-c"}, ec);
+    error_if(ec);
+    error_if(o.src != "--verbose" || o.dst != "-" || o.verbose);
+    error_if(o.extra.args != std::vector<string_view>{"-c"});
+  }
   {  // `-` without `--`, enabled by ALLOW_DASH_ARG
     cli8::options o = parse8({"prog", "a", "-"}, ec);
     error_if(ec || o.src != "a" || o.dst != "-");
@@ -319,10 +325,12 @@ void test_positionals() {
   static_assert(cli8::cli_t::allow_dash_arg && !cli9::cli_t::allow_dash_arg);
   assert_eq(std::string("option name is missing, \"-\" used instead"),
             positional_error<cli9::cli_t>({"prog", "fast", "-"}, clinok::errc::option_missing));
-  // `--` is an error even if positionals are declared
+  // same for `--` and ALLOW_OPTIONS_TERMINATOR
+  static_assert(cli8::cli_t::allow_options_terminator && !cli9::cli_t::allow_options_terminator);
   assert_eq(std::string("option name is missing, \"--\" used instead"),
             positional_error<cli9::cli_t>({"prog", "fast", "--", "1"}, clinok::errc::option_missing));
-  static_assert(!cli2::cli_t::allow_dash_arg);
+  // `--` and `-` without flags are still errors (see test_parse2)
+  static_assert(!cli2::cli_t::allow_dash_arg && !cli2::cli_t::allow_options_terminator);
 }
 
 void test_select_subprogram(std::vector<const char*> vecargs, std::string_view progname,
@@ -459,6 +467,7 @@ struct A1 {
   using positional_options = clinok::typelist<>;
 
   static constexpr bool allow_additional_args = false;
+  static constexpr bool allow_options_terminator = false;
   static constexpr bool allow_dash_arg = false;
 
   static constexpr alias aliases[] = {{"a", "b"}};

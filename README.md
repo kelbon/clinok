@@ -70,6 +70,12 @@ POSITIONAL(std::string_view, src, "source")
 POSITIONAL(std::string_view, dst, "destination", default("out"))
 POSITIONAL(multiarg<std::string_view>, extra, "extra files")
 
+# if present, `--` ends options: after it everything is a free argument (`prog -- --file-with-dash`)
+# otherwise `--` is "option name is missing" error
+# works for positionals and for additional_args
+# may be presented in declarations file only once
+ALLOW_OPTIONS_TERMINATOR
+
 # if present, `-` (stdin convention) is a free argument instead of "option name is missing" error
 # works for positionals and for additional_args
 # may be presented in declarations file only once
