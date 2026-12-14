@@ -66,10 +66,11 @@ using namespace ::clinok;
     __VA_ARGS__                      \
   }
 
-#define OPTION(TYPE, NAME, DESCRIPTION, ...)                        \
+#define DD_CLI_OPTION(IS_POSITIONAL, TYPE, NAME, DESCRIPTION, ...)  \
   struct NAME##_o {                                                 \
     using logic_type = TYPE;                                        \
     using cpp_type = logic_type;                                    \
+    static constexpr bool is_positional = IS_POSITIONAL;            \
     static consteval std::string_view name() {                      \
       return #NAME;                                                 \
     }                                                               \
@@ -87,14 +88,15 @@ using namespace ::clinok;
     }                                                               \
   };
 
-// declared exactly like an option
-#define POSITIONAL(...) OPTION(__VA_ARGS__)
+#define OPTION(...) DD_CLI_OPTION(false, __VA_ARGS__)
+#define POSITIONAL(...) DD_CLI_OPTION(true, __VA_ARGS__)
 
 // similar to OPTION, but forbids default(...) and has_default == true
 #define TAG(NAME, DESCRIPTION)                        \
   struct NAME##_o {                                   \
     using logic_type = void;                          \
     using cpp_type = bool;                            \
+    static constexpr bool is_positional = false;      \
     static consteval std::string_view name() {        \
       return #NAME;                                   \
     }                                                 \
@@ -114,6 +116,7 @@ using namespace ::clinok;
 #undef DD_CLI_STR
 #undef DD_CLI_STRdefault
 #undef DD_CLI_STRdefault_value
+#undef DD_CLI_OPTION
 }  // namespace CLINOK_NAMESPACE_NAME
 
 namespace clinok {
@@ -161,8 +164,6 @@ struct options {
 
 #define TAG(name, description) bool name = false;
 #define OPTION(type, name, description, ...) type name = type{};
-#define POSITIONAL(type, name, description, ...) type name = type{};
-#define ALLOW_ADDITIONAL_ARGS std::vector<std::string_view> additional_args;
 #include <clinok/generate.hpp>
 };
 
@@ -172,17 +173,10 @@ struct cli_t {
 #include <clinok/generate.hpp>
                                                           >;
 
-  // in order of declaration
-  using positional_options = clinok::noexport::biteoff_first_arg<::clinok::noexport::null_option
-#define POSITIONAL(type, name, ...) , name##_o
-#include <clinok/generate.hpp>
-                                                                 >;
-
   using options = ::CLINOK_NAMESPACE_NAME::options;
   // contains 'bool' fields for checking if option present during parse
   struct presented_options {
 #define OPTION(type, name, ...) size_t name = 0;
-#define POSITIONAL(type, name, ...) size_t name = 0;
 
 #include <clinok/generate.hpp>
   };
@@ -195,18 +189,8 @@ struct cli_t {
 #include <clinok/generate.hpp>
   }));
 
-  static constexpr bool allow_additional_args = 0
-#define ALLOW_ADDITIONAL_ARGS +1
-#include <clinok/generate.hpp>
-      ;
-
   static constexpr bool allow_options_terminator = 0
 #define ALLOW_OPTIONS_TERMINATOR +1
-#include <clinok/generate.hpp>
-      ;
-
-  static constexpr bool allow_dash_arg = 0
-#define ALLOW_DASH_ARG +1
 #include <clinok/generate.hpp>
       ;
 

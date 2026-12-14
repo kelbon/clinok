@@ -14,12 +14,9 @@ concept CLI_like = requires {
 
   typename T::options;
   typename T::presented_options;
-  typename T::positional_options;
 
   T::aliases;
-  T::allow_additional_args;
   T::allow_options_terminator;
-  T::allow_dash_arg;
   T::help_messages;
 };
 
@@ -33,6 +30,8 @@ concept option_like = std::is_empty_v<T> && requires {
   { T::description() };
   // is has value for `options` struct if option not passed in arguments
   { T::has_default() } -> std::same_as<bool>;
+  // value is taken from free argument, not from `--name <value>`
+  T::is_positional;
   // T::get(auto& x)  returns field associated with option
 
   // required only if has_default() == true.
@@ -145,7 +144,7 @@ template <CLI_like CLI>
 constexpr bool visit_option(std::string_view name, auto foo) {
   return apply_to_options<CLI>([&](auto... os) {
     auto visit_one = [&]<typename O>(O o) -> bool {
-      if (name != name_of<O>) {
+      if (O::is_positional || name != name_of<O>) {
         return false;
       }
       foo(o);
@@ -162,30 +161,40 @@ constexpr bool has_option(std::string_view name) {
 
 template <CLI_like CLI>
 consteval bool has_positionals() {
-  return !std::is_same_v<typename CLI::positional_options, clinok::typelist<>>;
+  return apply_to_options<CLI>([](auto... os) { return (... || decltype(os)::is_positional); });
 }
 
-// passes empty positional description object to 'foo'
+// passes empty positional description object to 'foo' in order of declaration,
+// except variadic ones: they take all remaining arguments, so they are always last
 template <CLI_like CLI>
 constexpr void for_each_positional(auto foo) {
-  [&]<typename... Options>(clinok::typelist<Options...>) {
-    (foo(Options{}), ...);
-  }(typename CLI::positional_options{});
+  for (bool variadic : {false, true}) {
+    for_each_option<CLI>([&]<typename O>(O o) {
+      if constexpr (O::is_positional) {
+        if (is_variadic_arg<cpp_type_t<O>> == variadic)
+          foo(o);
+      }
+    });
+  }
 }
 
 // returns false if no such positional
 template <CLI_like CLI>
 constexpr bool visit_positional(std::size_t idx, auto foo) {
-  return [&]<typename... Options>(clinok::typelist<Options...>) {
-    std::size_t i = 0;
-    return ((i++ == idx ? (foo(Options{}), true) : false) || ...);
-  }(typename CLI::positional_options{});
+  bool found = false;
+  for_each_positional<CLI>([&](auto o) {
+    if (idx-- == 0) {
+      foo(o);
+      found = true;
+    }
+  });
+  return found;
 }
 
 // variadic positional is never required
 template <typename O>
-consteval bool is_required_positional() {
-  return !O::has_default() && !is_variadic_arg<cpp_type_t<O>>;
+consteval bool is_required() {
+  return !O::has_default() && !(O::is_positional && is_variadic_arg<cpp_type_t<O>>);
 }
 
 template <CLI_like CLI>
@@ -262,11 +271,13 @@ inline Out print_help_message_to(Out out) noexcept {
   };
 
   auto option_string_len = [&]<typename O>(O o) -> size_t {
-    return sizeof("--") + name_of<O>.size() + placeholder_of<O>.size();
+    return O::is_positional ? 0 : sizeof("--") + name_of<O>.size() + placeholder_of<O>.size();
   };
   std::size_t largest_help_string =
       apply_to_options<CLI>([&](auto... opts) { return std::max({size_t(0), option_string_len(opts)...}); });
   for_each_option<CLI>([&]<typename O>(O o) {
+    if constexpr (O::is_positional)
+      return;
     print_help_msg();
     out(" --"), out(name_of<O>), out(' '), out(placeholder_of<O>);
     const int whitespace_count = 2 + largest_help_string - option_string_len(o);
@@ -282,12 +293,13 @@ inline Out print_help_message_to(Out out) noexcept {
       std::string label(name_of<O>);
       if constexpr (is_variadic_arg<cpp_type_t<O>>)
         label += "...";
-      return is_required_positional<O>() ? "<" + label + ">" : "[" + label + "]";
+      return is_required<O>() ? "<" + label + ">" : "[" + label + "]";
     };
     std::size_t largest_label = 0;
     for_each_positional<CLI>([&](auto o) { largest_label = std::max(largest_label, label_of(o).size()); });
     out("Arguments:\n");
     for_each_positional<CLI>([&]<typename O>(O o) {
+      print_help_msg();
       std::string label = label_of(o);
       out(' '), out(label);
       for (std::size_t i = 0; i < 2 + largest_label - label.size(); ++i)
@@ -351,14 +363,12 @@ constexpr bool validate_positionals() {
   bool optional_seen = false;  // optional or variadic positional already declared
   bool variadic_seen = false;
   for_each_positional<CLI>([&]<typename O>(O) {
-    if (variadic_seen)
-      throw +"bad positional, variadic positional must be the last one";
     if constexpr (is_variadic_arg<cpp_type_t<O>>) {
-      if (CLI::allow_additional_args)
-        throw +"bad positional, variadic positional and ALLOW_ADDITIONAL_ARGS are incompatible";
+      if (variadic_seen)
+        throw +"bad positional, only one variadic positional (or ALLOW_ADDITIONAL_ARGS) is allowed";
       variadic_seen = true;
     }
-    if constexpr (is_required_positional<O>()) {
+    if constexpr (is_required<O>()) {
       if (optional_seen)
         throw +"bad positional, required positional after optional one";
     } else {
@@ -400,23 +410,22 @@ constexpr Out print_err_to(const error_code& err, Out out) {
     out("\"");
   }
   switch (err.what) {
-    case errc::invalid_argument: {
-      auto print_possible_values = [&]<typename O>(O o) {
+    case errc::invalid_argument:
+      for_each_option<CLI>([&]<typename O>(O o) {
         if constexpr (has_possible_values_description(O{})) {
           if (name_of<O> == err.ctx.resolved_name) {
             out(". Possible values are: ");
             out(possible_values_description(o));
           }
         }
-      };
-      for_each_option<CLI>(print_possible_values);
-      for_each_positional<CLI>(print_possible_values);
+      });
       break;
-    }
     case errc::unknown_option: {
       std::vector<std::string> optionnames;
-      for_each_option<CLI>(
-          [&]<typename O>(O o) { optionnames.push_back(std::string("--").append(name_of<O>)); });
+      for_each_option<CLI>([&]<typename O>(O o) {
+        if constexpr (!O::is_positional)
+          optionnames.push_back(std::string("--").append(name_of<O>));
+      });
 
       for (auto [a, _] : CLI::aliases) {
         optionnames.push_back(std::string("-").append(a));
@@ -468,37 +477,25 @@ constexpr typename CLI::options parse(args_t args, typename CLI::presented_optio
   // after `--` all arguments are free
   bool options_ended = false;
 
-  // `it` already points after `typed`, returns false on error
   auto parse_free_arg = [&]() -> bool {
-    if constexpr (has_positionals<CLI>()) {
-      bool processed = visit_positional<CLI>(positional_idx, [&]<typename O>(O o) {
-        ++o.get(presented);
-        it = parse_option(o, std::prev(it), args.end(), o.get(opts), er);
-        if (er != errc::ok)
-          set_error(typed, er, name_of<O>);
-        if constexpr (!is_variadic_arg<cpp_type_t<O>>)
-          ++positional_idx;
-      });
-      if (processed)
-        return er == errc::ok;
-    }
-    if constexpr (!CLI::allow_additional_args) {
-      set_error(typed, errc::disallowed_free_arg, typed);
-      return false;
-    } else {
-      // prevent compile time error
-      [&](auto&& o) {
-        if constexpr (CLI::allow_additional_args)
-          o.additional_args.push_back(typed);
-      }(opts);
-      return true;
-    }
+    bool processed = visit_positional<CLI>(positional_idx, [&]<typename O>(O o) {
+      ++o.get(presented);
+      it = parse_option(o, std::prev(it), args.end(), o.get(opts), er);
+      if (er != errc::ok)
+        set_error(typed, er, name_of<O>);
+      if constexpr (!is_variadic_arg<cpp_type_t<O>>)
+        ++positional_idx;
+    });
+    if (processed)
+      return er == errc::ok;
+    set_error(typed, errc::disallowed_free_arg, typed);
+    return false;
   };
 
   while (it != args.end()) {
     typed = s = *it;
     ++it;
-    if (options_ended || (s == "-" && CLI::allow_dash_arg)) {
+    if (options_ended || s == "-") {
       if (!parse_free_arg())
         return opts;
       continue;
@@ -507,7 +504,7 @@ constexpr typename CLI::options parse(args_t args, typename CLI::presented_optio
       options_ended = true;
       continue;
     }
-    if (s == "-" || s == "--") {
+    if (s == "--") {
       set_error(typed, errc::option_missing, "");
       return opts;
     }
@@ -547,21 +544,11 @@ constexpr typename CLI::options parse(args_t args, typename CLI::presented_optio
   for_each_option<CLI>([&]<typename O>(O o) {
     // is required and not present in arg list
     if (o.get(presented) == 0) {
-      if constexpr (!O::has_default()) {
+      if constexpr (is_required<O>()) {
         set_error(name_of<O>, errc::required_option_not_present, name_of<O>);
-      } else {
+      } else if constexpr (O::has_default()) {
         o.get(opts) = default_value_for<O>();
       }
-    }
-  });
-  for_each_positional<CLI>([&]<typename O>(O o) {
-    if (o.get(presented) != 0)
-      return;
-    if constexpr (O::has_default()) {
-      o.get(opts) = default_value_for<O>();
-    } else if constexpr (is_required_positional<O>()) {
-      if (!ec)  // report the first missing one and do not hide errors of options
-        set_error(name_of<O>, errc::required_option_not_present, name_of<O>);
     }
   });
   return opts;
@@ -584,15 +571,19 @@ inline typename CLI::options parse(int argc, char* argv[], error_code& ec) noexc
   } else if (ec) {
     bool help_found = false;
     for (std::string_view a : args) {
+      if (CLI::allow_options_terminator && a == "--")
+        break;
       if (a == "--help") {
         help_found = true;
         break;
       }
-      if (a.starts_with('-') && !a.starts_with("--"))
+      // without '-' it is not an alias, but a free argument
+      if (a.starts_with('-') && !a.starts_with("--")) {
         a.remove_prefix(1);
-      if (has_alias<CLI>(a) && resolve_alias<CLI>(a) == "help") {
-        help_found = true;
-        break;
+        if (has_alias<CLI>(a) && resolve_alias<CLI>(a) == "help") {
+          help_found = true;
+          break;
+        }
       }
     }
     if (help_found) {
@@ -622,10 +613,6 @@ template <CLI_like CLI>
 inline typename CLI::options default_options() {
   typename CLI::options opts;
   for_each_option<CLI>([&]<typename O>(O o) {
-    if constexpr (O::has_default())
-      o.get(opts) = default_value_for<O>();
-  });
-  for_each_positional<CLI>([&]<typename O>(O o) {
     if constexpr (O::has_default())
       o.get(opts) = default_value_for<O>();
   });

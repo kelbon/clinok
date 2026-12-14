@@ -61,10 +61,11 @@ ADD_HELP("some section title")
 # in order of declaration, e.g. `prog <src> [dst] [extra...]`
 # * without default - required, with default - optional
 # * required positionals can't follow optional ones
-# * multiarg<T> takes all remaining free arguments (zero or more), must be the last one
+# * multiarg<T> takes all remaining free arguments (zero or more),
+#   only one such positional allowed, it is always the last one regardless of declaration order
 # * options and positionals may be mixed: `prog a --verbose b`
-# * free arguments which don't fit into positionals go to additional_args
-#   if ALLOW_ADDITIONAL_ARGS declared (not compatible with multiarg positional)
+# * `-` (stdin convention) is a free argument like any other
+# * free argument which doesn't fit into positionals is an error
 # help message gets a separate "Arguments:" block
 POSITIONAL(std::string_view, src, "source")
 POSITIONAL(std::string_view, dst, "destination", default("out"))
@@ -76,16 +77,13 @@ POSITIONAL(multiarg<std::string_view>, extra, "extra files")
 # may be presented in declarations file only once
 ALLOW_OPTIONS_TERMINATOR
 
-# if present, `-` (stdin convention) is a free argument instead of "option name is missing" error
-# works for positionals and for additional_args
-# may be presented in declarations file only once
-ALLOW_DASH_ARG
-
 # may be presented in declarations file only once
 # if present, allows to pass additional arguments in Ninja style
 # here 'abc' 'def' and 'lll' are additional arguments, not options.
 # stored in cli::option.additional_args
 # ninja -C abc def lll
+# shortcut for POSITIONAL(multiarg<std::string_view>, additional_args, "additional arguments"),
+# so it is also listed in the "Arguments:" block of help
 ALLOW_ADDITIONAL_ARGS
 
 ```

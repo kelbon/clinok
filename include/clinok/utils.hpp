@@ -54,7 +54,7 @@ enum struct errc {
   argument_missing,  // option reqires arg and it is missing
   invalid_argument,  // argument is presented, but its invalid (not in enum or not bool etc)
   unknown_option,    // unknown option parsed
-  // if arg without - or -- passed and ALLOW_ADDITIONAL_ARGS not present in declarations file
+  // free argument passed, but there is no positional (or ALLOW_ADDITIONAL_ARGS) to take it
   disallowed_free_arg,
   not_a_number,                 // parse int argument impossible
   required_option_not_present,  // option or POSITIONAL without default value not present in arguments

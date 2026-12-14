@@ -164,6 +164,33 @@ struct type_descriptor<void> {
 template <typename T>
 struct multiarg {
   std::vector<T> args;
+
+  // vector-like interface
+  bool operator==(const multiarg&) const = default;
+  auto begin() {
+    return args.begin();
+  }
+  auto begin() const {
+    return args.begin();
+  }
+  auto end() {
+    return args.end();
+  }
+  auto end() const {
+    return args.end();
+  }
+  std::size_t size() const {
+    return args.size();
+  }
+  bool empty() const {
+    return args.empty();
+  }
+  T& operator[](std::size_t i) {
+    return args[i];
+  }
+  const T& operator[](std::size_t i) const {
+    return args[i];
+  }
 };
 
 // POSITIONAL of such type takes all remaining free arguments
