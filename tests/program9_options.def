@@ -1,0 +1,4 @@
+DECLARE_STRING_ENUM(mode_e, fast, slow)
+POSITIONAL(mode_e, mode, "Run mode")
+POSITIONAL(std::int_least64_t, level, "Level", default_value(3))
+ALIAS(h, help)

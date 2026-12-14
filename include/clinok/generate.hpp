@@ -35,8 +35,18 @@
   #define ALIAS(a, b)
 #endif
 
+// same arguments as OPTION, value is taken from free argument
+#ifndef POSITIONAL
+  #define POSITIONAL(...) OPTION(__VA_ARGS__)
+#endif
+
 #ifndef ALLOW_ADDITIONAL_ARGS
-  #define ALLOW_ADDITIONAL_ARGS
+  #define ALLOW_ADDITIONAL_ARGS \
+    POSITIONAL(::clinok::multiarg<::std::string_view>, additional_args, "additional arguments")
+#endif
+
+#ifndef ALLOW_OPTIONS_TERMINATOR
+  #define ALLOW_OPTIONS_TERMINATOR
 #endif
 
 #ifndef RENAME
@@ -56,7 +66,9 @@ TAG(help, "list of all options")
 #undef OPTION
 #undef INTEGER
 #undef ALIAS
+#undef POSITIONAL
 #undef ALLOW_ADDITIONAL_ARGS
+#undef ALLOW_OPTIONS_TERMINATOR
 #undef DECLARE_STRING_ENUM
 #undef RENAME
 #undef ADD_HELP

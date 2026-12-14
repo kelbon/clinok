@@ -41,6 +41,21 @@ static int calcualte_default_myint() {
 
 #include <clinok/cli_interface.hpp>
 
+#define program_options_file "../tests/program8_options.def"
+#define CLINOK_NAMESPACE_NAME cli8
+
+#include <clinok/cli_interface.hpp>
+
+#define program_options_file "../tests/program9_options.def"
+#define CLINOK_NAMESPACE_NAME cli9
+
+#include <clinok/cli_interface.hpp>
+
+#define program_options_file "../tests/program10_options.def"
+#define CLINOK_NAMESPACE_NAME cli10
+
+#include <clinok/cli_interface.hpp>
+
 #include <iostream>
 #include <sstream>
 #include <tuple>
@@ -242,6 +257,111 @@ void test_parse3_value(std::vector<const char*> argv, cli3::options expected) {
   error_if(o != expected);
 }
 
+template <typename CLI>
+std::string positional_error(std::vector<const char*> argv, clinok::errc expected_err) {
+  clinok::error_code ec;
+  auto o = clinok::parse<CLI>(clinok::args_range(argv.size(), (char**)argv.data()), ec);
+  use(o);
+  assert_eq(e2str(expected_err), e2str(ec.what));
+  std::stringstream str;
+  clinok::print_err_to<CLI>(ec, [&](auto x) { str << x; });
+  return str.str();
+}
+
+void test_positionals() {
+  using std::string_view;
+  static_assert(clinok::has_positionals<cli8::cli_t>() && !clinok::has_positionals<cli1::cli_t>());
+  auto parse8 = [](std::vector<const char*> argv, clinok::error_code& ec) {
+    return cli8::parse(clinok::args_range(argv.size(), (char**)argv.data()), ec);
+  };
+  clinok::error_code ec;
+  {
+    cli8::options o = parse8({"prog", "a"}, ec);
+    error_if(ec);
+    error_if(o.src != "a" || o.dst != "out" || !o.extra.args.empty() || o.count != 1 || o.verbose);
+  }
+  {  // options may be mixed with positionals, multiarg takes the rest
+    cli8::options o = parse8({"prog", "a", "--verbose", "b", "-c", "5", "x", "y", "--count", "7", "z"}, ec);
+    error_if(ec);
+    error_if(o.src != "a" || o.dst != "b" || !o.verbose || o.count != 7);
+    error_if(o.extra.args != std::vector<string_view>{"x", "y", "z"});
+  }
+  {  // after `--` everything is positional
+    cli8::options o = parse8({"prog", "--", "--verbose", "-", "-c"}, ec);
+    error_if(ec);
+    error_if(o.src != "--verbose" || o.dst != "-" || o.verbose);
+    error_if(o.extra.args != std::vector<string_view>{"-c"});
+  }
+  {  // `-` is a free argument
+    cli8::options o = parse8({"prog", "a", "-"}, ec);
+    error_if(ec || o.src != "a" || o.dst != "-");
+  }
+  {
+    clinok::args_t none;
+    cli8::options o = cli8::parse(none, ec);
+    use(o);
+    error_if(!ec || ec.what != clinok::errc::required_option_not_present);
+  }
+  assert_eq(std::string("required argument <src> is missing\n"),
+            positional_error<cli8::cli_t>({"prog", "--verbose"}, clinok::errc::required_option_not_present));
+  // missing option has priority over missing positional
+  assert_eq(std::string("required option \"user\" is missing\n"),
+            positional_error<cli3::cli_t>({"prog"}, clinok::errc::required_option_not_present));
+
+  // errors from positional parsing
+  assert_eq(std::string("invalid argument when parsing \"fastt\". Possible values are: [fast, slow]\n"),
+            positional_error<cli9::cli_t>({"prog", "fastt"}, clinok::errc::invalid_argument));
+  assert_eq(std::string("not a number when parsing \"abc\"\n"),
+            positional_error<cli9::cli_t>({"prog", "fast", "abc"}, clinok::errc::not_a_number));
+  // no free slot left and ALLOW_ADDITIONAL_ARGS is not declared
+  assert_eq(std::string("disallowed free arg \"c\"\n"),
+            positional_error<cli9::cli_t>({"prog", "fast", "1", "c"}, clinok::errc::disallowed_free_arg));
+  {
+    auto parse9 = [](std::vector<const char*> argv, clinok::error_code& ec) {
+      return cli9::parse(clinok::args_range(argv.size(), (char**)argv.data()), ec);
+    };
+    ec.clear();
+    cli9::options o = parse9({"prog", "slow"}, ec);
+    error_if(ec || o.mode != cli9::mode_e::slow || o.level != 3);
+    o = parse9({"prog", "fast", "9"}, ec);
+    error_if(ec || o.mode != cli9::mode_e::fast || o.level != 9);
+  }
+  {  // positional `h` is not `-h`, error must not be turned into help (std::exit)
+    char arg0[] = "prog", arg1[] = "h";
+    char* argv[] = {arg0, arg1};
+    ec.clear();
+    cli9::options o = cli9::parse(2, argv, ec);
+    use(o);
+    error_if(ec.what != clinok::errc::invalid_argument);
+  }
+  {  // the same for arguments after `--`
+    char arg0[] = "prog", arg1[] = "--count", arg2[] = "x", arg3[] = "--", arg4[] = "-h";
+    char* argv[] = {arg0, arg1, arg2, arg3, arg4};
+    ec.clear();
+    cli8::options o = cli8::parse(5, argv, ec);
+    use(o);
+    error_if(ec.what != clinok::errc::not_a_number);
+  }
+  {  // ALLOW_ADDITIONAL_ARGS is declared before `first`, but takes only what is left after it
+    clinok::error_code ec10;
+    char arg0[] = "prog", arg1[] = "a", arg2[] = "b", arg3[] = "c";
+    char* argv[] = {arg0, arg1, arg2, arg3};
+    cli10::options o = cli10::parse(4, argv, ec10);
+    error_if(ec10 || o.first != "a" || o.additional_args.args != std::vector<string_view>{"b", "c"});
+  }
+  // `-` is parsed like any other free argument
+  assert_eq(std::string("not a number when parsing \"-\"\n"),
+            positional_error<cli9::cli_t>({"prog", "fast", "-"}, clinok::errc::not_a_number));
+  assert_eq(std::string("disallowed free arg \"-\"\n"),
+            positional_error<cli9::cli_t>({"prog", "fast", "1", "-"}, clinok::errc::disallowed_free_arg));
+  // same for `--` and ALLOW_OPTIONS_TERMINATOR
+  static_assert(cli8::cli_t::allow_options_terminator && !cli9::cli_t::allow_options_terminator);
+  assert_eq(std::string("option name is missing, \"--\" used instead"),
+            positional_error<cli9::cli_t>({"prog", "fast", "--", "1"}, clinok::errc::option_missing));
+  // `--` without ALLOW_OPTIONS_TERMINATOR is still an error (see test_parse2)
+  static_assert(!cli2::cli_t::allow_options_terminator);
+}
+
 void test_select_subprogram(std::vector<const char*> vecargs, std::string_view progname,
                             std::initializer_list<std::string_view> subprogram_names,
                             std::string expected_msg, int expected_index) {
@@ -297,6 +417,8 @@ constexpr std::string_view expected_help2 = R"(
 DESC FDISF ODF OFDOISE 
 
  --help                  list of all options
+Arguments:
+ [additional_args...]  additional arguments
 )";
 
 constexpr std::string_view expected_help3 = R"(
@@ -349,6 +471,25 @@ constexpr std::string_view expected_help7 = R"(
  --help   list of all options
 )";
 
+constexpr std::string_view expected_help8 = R"(
+ --verbose      Verbose output
+ --count <int>  default: "1", Count option
+ --help         list of all options
+Arguments:
+ <src>       Source
+ [dst]       default: "out", Destination
+ [extra...]  Extra files
+ -c is an alias to count
+ -h is an alias to help
+)";
+constexpr std::string_view expected_help9 = R"(
+ --help   list of all options
+Arguments:
+ <mode>   Run mode. Possible values: [fast, slow]
+ [level]  default: 3, Level
+ -h is an alias to help
+)";
+
 // clang-format on
 
 using alias = std::pair<std::string_view, std::string_view>;
@@ -357,7 +498,7 @@ struct A1 {
   using options = void;
   using presented_options = void;
 
-  static constexpr bool allow_additional_args = false;
+  static constexpr bool allow_options_terminator = false;
 
   static constexpr alias aliases[] = {{"a", "b"}};
   static constexpr std::array<std::string_view, 1> help_messages = {""};
@@ -365,9 +506,15 @@ struct A1 {
 
 namespace my {
 
-struct pseudooptionA {};
-struct pseudooptionB {};
-struct pseudooptionC {};
+struct pseudooptionA {
+  static constexpr bool is_positional = false;
+};
+struct pseudooptionB {
+  static constexpr bool is_positional = false;
+};
+struct pseudooptionC {
+  static constexpr bool is_positional = false;
+};
 
 }  // namespace my
 
@@ -708,7 +855,7 @@ int main() {
   {
     cli2::options expected = clinok::default_options<cli2::cli_t>();
     expected.myname = "name";
-    expected.additional_args = {"arg1", "arg2"};
+    expected.additional_args.args = {"arg1", "arg2"};
     test_parse2_value(
         {
             "program_name_placeholder",
@@ -722,7 +869,7 @@ int main() {
   {
     cli2::options expected = clinok::default_options<cli2::cli_t>();
     expected.myname = "name";
-    expected.additional_args = {"arg1", "arg2", "arg3"};
+    expected.additional_args.args = {"arg1", "arg2", "arg3"};
     test_parse2_value(
         {
             "program_name_placeholder",
@@ -737,7 +884,7 @@ int main() {
   {
     cli2::options expected = clinok::default_options<cli2::cli_t>();
     expected.myname = "name";
-    expected.additional_args = {"arg1", "arg2"};
+    expected.additional_args.args = {"arg1", "arg2"};
     test_parse2_value(
         {
             "program_name_placeholder",
@@ -748,14 +895,19 @@ int main() {
         },
         expected);
   }
-  test_parse2(
-      {
-          "program_name_placeholder",
-          "-",
-          "--myname",
-          "name",
-      },
-      clinok::errc::option_missing, "option name is missing, \"-\" used instead");
+  {
+    cli2::options expected = clinok::default_options<cli2::cli_t>();
+    expected.myname = "name";
+    expected.additional_args.args = {"-"};
+    test_parse2_value(
+        {
+            "program_name_placeholder",
+            "-",
+            "--myname",
+            "name",
+        },
+        expected);
+  }
   test_parse2(
       {
           "program_name_placeholder",
@@ -802,8 +954,11 @@ int main() {
   assert_eq(expected_help5, help5);
   assert_eq(expected_help6, help6);
   assert_eq(expected_help7, help7);
+  std::string help8 = get_help<cli8::cli_t>(), help9 = get_help<cli9::cli_t>();
+  assert_eq(expected_help8, help8);
+  assert_eq(expected_help9, help9);
 
-  static_assert(!cli1::cli_t::allow_additional_args && cli2::cli_t::allow_additional_args);
+  static_assert(!clinok::has_positionals<cli1::cli_t>() && clinok::has_positionals<cli2::cli_t>());
   cli1::options o1;
   // should compile
   use(o1.mytag, o1.works, o1.hello_world, o1.myname, o1.ABC2, o1.myint, o1.myint2, o1.color);
@@ -822,6 +977,8 @@ branch
 status
 )",
                          -2);
+
+  test_positionals();
 
   cli3::options o3;
   use(o3.location, o3.log_level, o3.timeout, o3.user);

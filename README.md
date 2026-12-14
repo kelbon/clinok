@@ -57,11 +57,33 @@ RENAME(old_name, "new-name")
 # may be used several times
 ADD_HELP("some section title")
 
+# positional arguments: same syntax as OPTION, value is taken from free arguments
+# in order of declaration, e.g. `prog <src> [dst] [extra...]`
+# * without default - required, with default - optional
+# * required positionals can't follow optional ones
+# * multiarg<T> takes all remaining free arguments (zero or more),
+#   only one such positional allowed, it is always the last one regardless of declaration order
+# * options and positionals may be mixed: `prog a --verbose b`
+# * `-` (stdin convention) is a free argument like any other
+# * free argument which doesn't fit into positionals is an error
+# help message gets a separate "Arguments:" block
+POSITIONAL(std::string_view, src, "source")
+POSITIONAL(std::string_view, dst, "destination", default("out"))
+POSITIONAL(multiarg<std::string_view>, extra, "extra files")
+
+# if present, `--` ends options: after it everything is a free argument (`prog -- --file-with-dash`)
+# otherwise `--` is "option name is missing" error
+# works for positionals and for additional_args
+# may be presented in declarations file only once
+ALLOW_OPTIONS_TERMINATOR
+
 # may be presented in declarations file only once
 # if present, allows to pass additional arguments in Ninja style
 # here 'abc' 'def' and 'lll' are additional arguments, not options.
 # stored in cli::option.additional_args
 # ninja -C abc def lll
+# shortcut for POSITIONAL(multiarg<std::string_view>, additional_args, "additional arguments"),
+# so it is also listed in the "Arguments:" block of help
 ALLOW_ADDITIONAL_ARGS
 
 ```
