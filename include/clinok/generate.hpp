@@ -35,6 +35,11 @@
   #define ALIAS(a, b)
 #endif
 
+// same arguments as OPTION, value is taken from free argument
+#ifndef POSITIONAL
+  #define POSITIONAL(TYPE, NAME, DESCRIPTION, ...)
+#endif
+
 #ifndef ALLOW_ADDITIONAL_ARGS
   #define ALLOW_ADDITIONAL_ARGS
 #endif
@@ -56,6 +61,7 @@ TAG(help, "list of all options")
 #undef OPTION
 #undef INTEGER
 #undef ALIAS
+#undef POSITIONAL
 #undef ALLOW_ADDITIONAL_ARGS
 #undef DECLARE_STRING_ENUM
 #undef RENAME

@@ -166,6 +166,14 @@ struct multiarg {
   std::vector<T> args;
 };
 
+// POSITIONAL of such type takes all remaining free arguments
+// may be specialized for user-declared types
+template <typename T>
+constexpr inline bool is_variadic_arg = false;
+
+template <typename T>
+constexpr inline bool is_variadic_arg<multiarg<T>> = true;
+
 template <typename T>
 struct type_descriptor<multiarg<T>> {
   static constexpr std::string_view placeholder() {

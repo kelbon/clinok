@@ -1,0 +1,6 @@
+TAG(verbose, "Verbose output")
+INTEGER(count, "Count option", default("1"))
+POSITIONAL(std::string_view, src, "Source")
+POSITIONAL(std::string_view, dst, "Destination", default("out"))
+POSITIONAL(multiarg<std::string_view>, extra, "Extra files")
+ALIAS(c, count)
