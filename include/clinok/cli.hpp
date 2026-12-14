@@ -197,18 +197,8 @@ inline Out print_help_message_to(Out out) noexcept {
     cur_help_msg_idx++;
   };
 
-  auto option_string_len = [&]<typename O>(O o) -> size_t {
-    return sizeof("--") + name_of<O>.size() + placeholder_of<O>.size();
-  };
-  std::size_t largest_help_string =
-      apply_to_options<CLI>([&](auto... opts) { return std::max({size_t(0), option_string_len(opts)...}); });
-  for_each_option<CLI>([&]<typename O>(O o) {
-    print_help_msg();
-    out(" --"), out(name_of<O>), out(' '), out(placeholder_of<O>);
-    const int whitespace_count = 2 + largest_help_string - option_string_len(o);
-    for (int i = 0; i < whitespace_count; ++i)
-      out(' ');
-
+  // default value, description and possible values, common for options and positionals
+  auto print_tail = [&]<typename O>(O) {
     if constexpr (O::has_default() && !is_tag_option<O>()) {
       out("default: ");
       if constexpr (!is_default_value_tag<std::remove_cvref_t<decltype(O::default_args())>>::value) {
@@ -238,6 +228,21 @@ inline Out print_help_message_to(Out out) noexcept {
       out(possible_values_description(O{}));
     }
     out('\n');
+  };
+
+  auto option_string_len = [&]<typename O>(O o) -> size_t {
+    return sizeof("--") + name_of<O>.size() + placeholder_of<O>.size();
+  };
+  std::size_t largest_help_string =
+      apply_to_options<CLI>([&](auto... opts) { return std::max({size_t(0), option_string_len(opts)...}); });
+  for_each_option<CLI>([&]<typename O>(O o) {
+    print_help_msg();
+    out(" --"), out(name_of<O>), out(' '), out(placeholder_of<O>);
+    const int whitespace_count = 2 + largest_help_string - option_string_len(o);
+    for (int i = 0; i < whitespace_count; ++i)
+      out(' ');
+
+    print_tail(o);
   });
 
   for (auto [a, b] : CLI::aliases) {
@@ -378,8 +383,24 @@ constexpr typename CLI::options parse(args_t args, typename CLI::presented_optio
   std::string_view s;
   std::string_view typed;
   errc er = errc::ok;
+  auto it = args.begin();
 
-  for (auto it = args.begin(); it != args.end();) {
+  // handles free argument `typed`, returns false on error
+  auto parse_free_arg = [&]() -> bool {
+    if constexpr (!CLI::allow_additional_args) {
+      set_error(typed, errc::disallowed_free_arg, typed);
+      return false;
+    } else {
+      // prevent compile time error
+      [&](auto&& o) {
+        if constexpr (CLI::allow_additional_args)
+          o.additional_args.push_back(typed);
+      }(opts);
+      return true;
+    }
+  };
+
+  while (it != args.end()) {
     typed = s = *it;
     ++it;
     if (s == "-" || s == "--") {
@@ -398,17 +419,9 @@ constexpr typename CLI::options parse(args_t args, typename CLI::presented_optio
       }
       s = resolved;
     } else {
-      if constexpr (!CLI::allow_additional_args) {
-        set_error(typed, errc::disallowed_free_arg, s);
+      if (!parse_free_arg())
         return opts;
-      } else {
-        // prevent compile time error
-        [&](auto&& o) {
-          if constexpr (CLI::allow_additional_args)
-            o.additional_args.push_back(typed);
-        }(opts);
-        continue;
-      }
+      continue;
     }
 
     bool processed = visit_option<CLI>(s, [&](auto o) {
