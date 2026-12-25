@@ -1,0 +1,8 @@
+ADD_HELP("Before mode")
+DECLARE_STRING_ENUM(mode_e, fast, slow)
+POSITIONAL(mode_e, run_mode, "Run mode")
+RENAME(run_mode, "run-mode")
+ALLOW_ADDITIONAL_ARGS
+ADD_HELP("Before level")
+INTEGER(level, "Level", default_value(3))
+ADD_HELP("Trailing")

@@ -74,8 +74,9 @@ struct type_descriptor<T> {
     }
     std::string_view raw_arg = std::string_view(*it);
     er = [&] {
-      auto [_, ec] = std::from_chars(raw_arg.data(), raw_arg.data() + raw_arg.size(), out);
-      if (ec != std::errc{})
+      const char* e = raw_arg.data() + raw_arg.size();
+      auto [ptr, ec] = std::from_chars(raw_arg.data(), e, out);
+      if (ec != std::errc{} || ptr != e)
         return errc::not_a_number;
       return errc::ok;
     }();
@@ -164,6 +165,33 @@ struct type_descriptor<void> {
 template <typename T>
 struct multiarg {
   std::vector<T> args;
+
+  auto begin() {
+    return args.begin();
+  }
+  auto begin() const {
+    return args.begin();
+  }
+  auto end() {
+    return args.end();
+  }
+  auto end() const {
+    return args.end();
+  }
+  size_t size() const {
+    return args.size();
+  }
+  bool empty() const {
+    return args.empty();
+  }
+  T& operator[](size_t i) {
+    return args[i];
+  }
+  const T& operator[](size_t i) const {
+    return args[i];
+  }
+
+  bool operator==(const multiarg&) const = default;
 };
 
 template <typename T>
@@ -176,6 +204,13 @@ struct type_descriptor<multiarg<T>> {
     return type_descriptor<T>::parse_option(it, end, out.args.emplace_back(), er);
   }
 };
+
+// позиционный аргумент такого типа забирает все оставшиеся свободные аргументы
+template <typename T>
+constexpr inline bool is_variadic_arg = false;
+
+template <typename T>
+constexpr inline bool is_variadic_arg<multiarg<T>> = true;
 
 }  // namespace clinok
 

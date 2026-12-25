@@ -57,11 +57,21 @@ RENAME(old_name, "new-name")
 # may be used several times
 ADD_HELP("some section title")
 
+# POSITIONAL parses option from free argument, without name
+# optional POSITIONAL must be declared after required ones
+POSITIONAL(std::string_view, src, "source")
+POSITIONAL(std::string_view, dst, "destination", default("out"))
+# multiarg<T> POSITIONAL must be the last POSITIONAL
+# without default at least one argument is required
+POSITIONAL(multiarg<std::string_view>, extra, "extra files", default_value(multiarg<std::string_view>{}))
+
 # may be presented in declarations file only once
 # if present, allows to pass additional arguments in Ninja style
 # here 'abc' 'def' and 'lll' are additional arguments, not options.
 # stored in cli::option.additional_args
 # ninja -C abc def lll
+# same as multiarg<std::string_view> POSITIONAL with name additional_args and empty default,
+# so it must be the last POSITIONAL too
 ALLOW_ADDITIONAL_ARGS
 
 ```
@@ -116,6 +126,7 @@ Output:
 ```bash
 >name.exe --help
 
+Usage: [options...]
 Prints colored lines
  --color <string>  default: "black", text color. Possible values: [black, green, red, blue]
 Basic options:
