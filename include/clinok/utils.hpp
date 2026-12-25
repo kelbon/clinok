@@ -51,7 +51,6 @@ struct context {
 
 enum struct errc {
   ok,
-  option_missing,    // invalid -- without option name
   argument_missing,  // option reqires arg and it is missing
   invalid_argument,  // argument is presented, but its invalid (not in enum or not bool etc)
   unknown_option,    // unknown option parsed

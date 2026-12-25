@@ -359,12 +359,6 @@ template <CLI_like CLI, typename Out>
 constexpr Out print_err_to(const error_code& err, Out out) {
   if (err.what == errc::ok)
     return std::move(out);
-  if (err.what == errc::option_missing) {
-    out("option name is missing, \"");
-    out(err.ctx.typed);
-    out("\" used instead");
-    return std::move(out);
-  }
   if (err.what == errc::required_option_not_present) {
     out(err.ctx.is_positional ? "required argument \"" : "required option \"");
     // its not from arguments, 'parse' should set it to correct missing option
