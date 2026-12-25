@@ -1,0 +1,2 @@
+POSITIONAL(std::string_view, dst, "Destination")
+POSITIONAL(multiarg<std::string_view>, files, "Files")

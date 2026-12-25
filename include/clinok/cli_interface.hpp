@@ -66,7 +66,7 @@ using namespace ::clinok;
     __VA_ARGS__                      \
   }
 
-#define OPTION(TYPE, NAME, DESCRIPTION, ...)                        \
+#define DD_CLI_OPTION(IS_POSITIONAL, TYPE, NAME, DESCRIPTION, ...)  \
   struct NAME##_o {                                                 \
     using logic_type = TYPE;                                        \
     using cpp_type = logic_type;                                    \
@@ -82,10 +82,16 @@ using namespace ::clinok;
     static consteval bool has_default() noexcept {                  \
       return std::string_view(#__VA_ARGS__).starts_with("default"); \
     }                                                               \
+    static consteval bool is_positional() noexcept {                \
+      return IS_POSITIONAL;                                         \
+    }                                                               \
     static auto default_args() noexcept {                           \
       DD_CLI_STR##__VA_ARGS__;                                      \
     }                                                               \
   };
+
+#define OPTION(...) DD_CLI_OPTION(false, __VA_ARGS__)
+#define POSITIONAL(...) DD_CLI_OPTION(true, __VA_ARGS__)
 
 // similar to OPTION, but forbids default(...) and has_default == true
 #define TAG(NAME, DESCRIPTION)                        \
@@ -104,6 +110,9 @@ using namespace ::clinok;
     static constexpr bool has_default() noexcept {    \
       return true;                                    \
     }                                                 \
+    static consteval bool is_positional() noexcept {  \
+      return false;                                   \
+    }                                                 \
   };
 
 #include <clinok/generate.hpp>
@@ -111,6 +120,7 @@ using namespace ::clinok;
 #undef DD_CLI_STR
 #undef DD_CLI_STRdefault
 #undef DD_CLI_STRdefault_value
+#undef DD_CLI_OPTION
 }  // namespace CLINOK_NAMESPACE_NAME
 
 namespace clinok {
@@ -158,7 +168,6 @@ struct options {
 
 #define TAG(name, description) bool name = false;
 #define OPTION(type, name, description, ...) type name = type{};
-#define ALLOW_ADDITIONAL_ARGS std::vector<std::string_view> additional_args;
 #include <clinok/generate.hpp>
 };
 
@@ -183,11 +192,6 @@ struct cli_t {
 #define OPTION(...)
 #include <clinok/generate.hpp>
   }));
-
-  static constexpr bool allow_additional_args = 0
-#define ALLOW_ADDITIONAL_ARGS +1
-#include <clinok/generate.hpp>
-      ;
 
   static constexpr auto help_messages = noexport::reorder_help_messages(noexport::drop_dummy(std::to_array({
                                                                             std::string_view{""},

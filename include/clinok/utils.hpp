@@ -46,15 +46,16 @@ using args_t = std::span<const arg>;
 struct context {
   std::string typed;          // what user typed (includeing -- or -)
   std::string resolved_name;  // resolved alias or just name
+  bool is_positional = false;
 };
 
 enum struct errc {
   ok,
-  option_missing,    // invalid - or -- without option name
+  option_missing,    // invalid -- without option name
   argument_missing,  // option reqires arg and it is missing
   invalid_argument,  // argument is presented, but its invalid (not in enum or not bool etc)
   unknown_option,    // unknown option parsed
-  // if arg without - or -- passed and ALLOW_ADDITIONAL_ARGS not present in declarations file
+  // free argument passed, but there is no POSITIONAL (or ALLOW_ADDITIONAL_ARGS) to take it
   disallowed_free_arg,
   not_a_number,                 // parse int argument impossible
   required_option_not_present,  // option without default value not present in arguments
