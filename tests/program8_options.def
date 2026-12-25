@@ -7,4 +7,3 @@ TAG(verbose, "Verbose output")
 INTEGER(count, "Count option")
 ALIAS(c, count)
 ALIAS(h, help)
-

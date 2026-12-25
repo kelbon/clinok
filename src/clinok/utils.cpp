@@ -165,8 +165,6 @@ std::string_view e2str(errc e) noexcept {
       return "required option not present";
     case errc::disallowed_free_arg:
       return "disallowed free arg";
-    case errc::option_missing:
-      return "option missing";
     case errc::ok:
       return "ok";
   }
